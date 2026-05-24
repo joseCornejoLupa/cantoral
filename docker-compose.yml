@@ -1,0 +1,67 @@
+version: '3.8'
+
+# Orquestador de producción para el stack Cantoral.
+# Requiere: cantoral-api/ y cantoral-ui-app/ en el mismo directorio padre.
+# Uso: cp .env.example .env && docker-compose up -d
+
+services:
+  neo4j:
+    image: neo4j:5.18
+    container_name: cantoral-neo4j
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-changeme}
+      NEO4J_PLUGINS: '["apoc"]'
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    networks:
+      - cantoral-net
+    restart: unless-stopped
+
+  cantoral-api:
+    build:
+      context: ../cantoral-api
+      dockerfile: Dockerfile
+    container_name: cantoral-api
+    ports:
+      - "${API_PORT:-3000}:3000"
+    environment:
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: ${NEO4J_USER:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-changeme}
+      PORT: 3000
+      NODE_ENV: production
+    depends_on:
+      - neo4j
+    networks:
+      - cantoral-net
+    restart: unless-stopped
+
+  cantoral-ui:
+    build:
+      context: ../cantoral-ui-app
+      dockerfile: Dockerfile
+    container_name: cantoral-ui
+    ports:
+      - "${UI_PORT:-3001}:3001"
+    environment:
+      PORT: 3001
+      NODE_ENV: production
+      # URL pública de la API — la que el navegador puede alcanzar
+      NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:-http://localhost:3000}
+    depends_on:
+      - cantoral-api
+    networks:
+      - cantoral-net
+    restart: unless-stopped
+
+networks:
+  cantoral-net:
+    driver: bridge
+
+volumes:
+  neo4j_data:
+  neo4j_logs:
